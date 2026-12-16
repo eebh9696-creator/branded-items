@@ -30,7 +30,7 @@ h1{margin:0;font-size:26px;font-weight:700;letter-spacing:-.02em}
 .add{border:0;border-radius:6px;background:var(--acc);color:#fff;padding:9px 18px;font:inherit;font-weight:700;cursor:pointer}
 :root:not([data-theme="light"]) .add{color:#10151c}
 button:focus-visible,select:focus-visible,input:focus-visible,textarea:focus-visible,.drop:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
-.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(340px,100%),1fr));gap:14px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(var(--cw,340px),100%),1fr));gap:14px}
 .div{display:flex;align-items:center;gap:10px;margin:30px 0 14px;font-weight:700;font-size:16px}
 .sec:first-child .div{margin-top:4px}
 .div::after{content:"";flex:1;height:1px;background:var(--line)}
@@ -129,11 +129,22 @@ select.nuki-done{background:var(--org);border-color:var(--org);color:#fff;font-w
 .onl{margin-left:auto;align-self:center;margin-bottom:6px;font-size:13px;font-weight:700;color:var(--muted);white-space:nowrap}
 .onl .dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--best);margin-right:6px}
 #theme{margin-left:8px}
+.zm{position:absolute;top:6px;right:38px;width:26px;height:26px;border:0;border-radius:50%;background:rgba(0,0,0,.6);color:#fff;font-size:14px;line-height:1;cursor:pointer}
+#lb{position:fixed;inset:0;z-index:50;background:rgba(0,0,0,.88);display:flex;align-items:center;justify-content:center}
+#lb[hidden]{display:none}
+#lb img{max-width:92vw;max-height:88vh;object-fit:contain}
+#lb button{position:absolute;border:0;background:rgba(255,255,255,.18);color:#fff;font-size:26px;width:44px;height:44px;border-radius:50%;cursor:pointer}
+#lb .lbx{top:16px;right:16px}#lb .lbp{left:16px;top:50%}#lb .lbn{right:16px;top:50%}
+.zoom{display:flex;align-items:center;gap:6px;margin:0 8px 6px auto;font-size:13px;color:var(--muted);white-space:nowrap}
+.zoom button{border:1px solid var(--line);background:var(--field);color:var(--ink);border-radius:5px;width:28px;height:28px;font-size:16px;line-height:1;cursor:pointer}
+.zoom input{width:110px;padding:0}
+.zoom+.onl{margin-left:0}
 </style>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 </head>
 <body>
-<nav class="tabs" role="tablist"><button type="button" role="tab" data-p="p2" aria-selected="true">27시즌 아이템</button><button type="button" role="tab" data-p="p1" aria-selected="false">26시즌 아이템 복기</button><span id="online" class="onl" aria-live="polite"></span><button type="button" id="theme" class="expb"></button></nav>
+<nav class="tabs" role="tablist"><button type="button" role="tab" data-p="p2" aria-selected="true">27시즌 아이템</button><button type="button" role="tab" data-p="p1" aria-selected="false">26시즌 아이템 복기</button><button type="button" id="importOld" class="expb">기존 데이터 가져오기</button><input id="importFile" type="file" accept=".html,text/html" hidden><span class="zoom" title="Ctrl + 마우스 휠로도 조절돼요">카드 크기<button type="button" id="zout" aria-label="카드 작게">−</button><input type="range" id="zr" min="260" max="640" step="20" aria-label="카드 크기"><button type="button" id="zin" aria-label="카드 크게">+</button></span><span id="online" class="onl" aria-live="polite"></span><button type="button" id="theme" class="expb"></button></nav>
+<div id="lb" hidden><button class="lbx" type="button" aria-label="닫기">✕</button><button class="lbp" type="button" aria-label="이전">‹</button><img alt=""><button class="lbn" type="button" aria-label="다음">›</button></div>
 <div id="setup" class="warn" style="margin:12px 24px" hidden></div>
 <div class="wrap" id="p1" hidden>
   <input id="title" class="title" aria-label="대제목" value="2026 아이템 복기">
@@ -170,7 +181,7 @@ select.nuki-done{background:var(--org);border-color:var(--org);color:#fff;font-w
 <script>
 const ACTIONS=['미정','유지','리오더','리뉴얼(V2)','축소·단종'];
 const BATCHES=['','1','2','3','4','5','6','7','8','9','10'];
-const MAXIMG=4;
+const MAXIMG=10;
 let items=[],filter='all',db=null,dragId=null,meta={id:'__meta',title:'2026 아이템 복기'};
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
@@ -182,23 +193,31 @@ const SB_URL='https://dxzqnfrhipiiyxdjpipi.supabase.co',SB_KEY='sb_publishable_k
   let sb=null;
 const d2b=s=>{const [h,b]=s.split(','),m=(h.match(/:(.*?);/)||[])[1]||'image/jpeg',bin=atob(b),u=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);return new Blob([u],{type:m})};
 function sbAd(c){
-  const up=async s=>{if(typeof s!=='string'||!s.startsWith('data:'))return s;const p='i/'+Date.now().toString(36)+Math.random().toString(36).slice(2,8)+'.jpg',{error}=await c.storage.from(BUCKET).upload(p,d2b(s),{contentType:'image/jpeg',cacheControl:'31536000'});if(error)throw error;return c.storage.from(BUCKET).getPublicUrl(p).data.publicUrl};
+  const up=async s=>{try{return await up0(s)}catch(e){return s}};
+  const up0=async s=>{if(typeof s!=='string'||!s.startsWith('data:'))return s;const p='i/'+Date.now().toString(36)+Math.random().toString(36).slice(2,8)+'.jpg',{error}=await c.storage.from(BUCKET).upload(p,d2b(s),{contentType:'image/jpeg',cacheControl:'31536000'});if(error)throw error;return c.storage.from(BUCKET).getPublicUrl(p).data.publicUrl};
   const w=async r=>{if(r.image)r.image=await up(r.image);if(r.images)r.images=await Promise.all(r.images.map(up));return {id:r.id,data:JSON.parse(JSON.stringify(r))}};
   return {all:async()=>{const {data,error}=await c.from('rec').select('id,data');if(error)throw error;return data.map(x=>x.data)},
     put:async l=>{const rows=[];for(const r of l)rows.push(await w(r));const {error}=await c.from('rec').upsert(rows);if(error)throw error},
     del:async id=>{const {error}=await c.from('rec').delete().eq('id',id);if(error)throw error}}}
 const sj=o=>JSON.stringify(o,Object.keys(o).sort());
-function applyRemote(){const a=document.activeElement;let st=null;if(a&&a.closest&&a.closest('.card')&&/INPUT|TEXTAREA|SELECT/.test(a.tagName)){st={id:a.closest('.card').dataset.id,k:a.dataset.k||a.dataset.f,s:a.selectionStart,e:a.selectionEnd}}
-  render();renderS();
-  if(st){const el=document.querySelector('.card[data-id="'+st.id+'"] [data-k="'+st.k+'"],.card[data-id="'+st.id+'"] [data-f="'+st.k+'"]');if(el){el.focus();try{el.setSelectionRange(st.s,st.e)}catch(e){}}}}
+let deferred=false,cardS=null;
+const typingCard=()=>{const a=document.activeElement;return a&&a.closest&&/INPUT|TEXTAREA|SELECT/.test(a.tagName)?a.closest('.card'):null};
+function patchCard(id){const el=document.querySelector('.card[data-id="'+id+'"]');if(!el)return false;const p2=!!el.closest('#p2'),it=(p2?S.rows:items).find(x=>x.id===id);if(!it)return false;
+  const t=document.createElement('template');t.innerHTML=(p2?cardS(it):card(it)).trim();el.replaceWith(t.content.firstElementChild);fitAll();p2?kpi():stats();return true}
+function applyRemote(id,structural){
+  const c=typingCard();
+  if(id&&!structural){if(!c||c.dataset.id!==id){if(!patchCard(id))deferred=true;return}deferred=true;return}
+  if(c){deferred=true;return}
+  deferred=false;render();renderS()}
+document.addEventListener('focusout',()=>{setTimeout(()=>{if(deferred&&!typingCard()){deferred=false;render();renderS()}},200)});
 function remoteSet(r){
-  if(!r||!r.id||pend.has(r.id))return;
-  if(r.id==='__meta'){if(sj(meta)!==sj(r)){meta=r;$('#title').value=meta.title}return}
-  if(r.id==='__s27meta'){if(sj(S.meta)!==sj(r)){S.meta=r;$('#ppl').value=S.meta.people.join(', ');applyRemote()}return}
-  const arr=r.kind==='s27'?S.rows:items,i=arr.findIndex(x=>x.id===r.id);
-  if(i>=0){if(sj(arr[i])===sj(r))return;arr[i]=r}else arr.push(r);
-  applyRemote()}
-function remoteDel(id){let ch=false;for(const arr of [items,S.rows]){const i=arr.findIndex(x=>x.id===id);if(i>=0){arr.splice(i,1);ch=true}}if(ch)applyRemote()}
+  if(!r||!r.id||r._by===myId||pend.has(r.id))return;
+  if(r.id==='__meta'){if(sj(meta)!==sj(r)){meta=r;if(document.activeElement!==$('#title'))$('#title').value=meta.title}return}
+  if(r.id==='__s27meta'){if(sj(S.meta)!==sj(r)){S.meta=r;if(document.activeElement!==$('#ppl'))$('#ppl').value=S.meta.people.join(', ');applyRemote(null,true)}return}
+  const arr=r.kind==='s27'?S.rows:items,i=arr.findIndex(x=>x.id===r.id);let st=true;
+  if(i>=0){const o=arr[i];if(sj(o)===sj(r))return;st=(o.batch||'')!==(r.batch||'')||o.type!==r.type||o.order!==r.order;arr[i]=r}else arr.push(r);
+  applyRemote(r.id,st)}
+function remoteDel(id){let ch=false;for(const arr of [items,S.rows]){const i=arr.findIndex(x=>x.id===id);if(i>=0){arr.splice(i,1);ch=true}}if(ch)applyRemote(null,true)}
 const myId=Math.random().toString(36).slice(2)+Date.now().toString(36);
 function live(){
   const ch=sb.channel('rec-live',{config:{presence:{key:myId}}});
@@ -216,7 +235,7 @@ const clock=()=>new Date().toLocaleTimeString('ko-KR',{hour12:false});
 const setSaved=t=>document.querySelectorAll('.saved').forEach(s=>s.textContent=t);
 function flush(){clearTimeout(tm);if(!db||!pend.size)return;const list=[...pend.values()];pend.clear();
 fl=fl.then(()=>db.put(list)).then(()=>setSaved('저장됨 '+clock())).catch(()=>{list.forEach(x=>{if(!pend.has(x.id))pend.set(x.id,x)});setSaved('저장 실패: 연결을 확인하면 다시 시도해요');clearTimeout(tm);tm=setTimeout(flush,5000)})}
-function save(it){if(!db)return;pend.set(it.id,it);setSaved('저장 중…');clearTimeout(tm);tm=setTimeout(flush,150)}
+function save(it){if(!db)return;it._by=myId;pend.set(it.id,it);setSaved('저장 중…');clearTimeout(tm);tm=setTimeout(flush,400)}
 function remove(id){pend.delete(id);if(!db)return;fl=fl.then(()=>db.del(id)).then(()=>setSaved('저장됨 '+clock())).catch(()=>{})}
 
 function shrink(file){return new Promise((res,rej)=>{const u=URL.createObjectURL(file),im=new Image();
@@ -225,7 +244,7 @@ im.onerror=()=>{URL.revokeObjectURL(u);rej()};im.src=u})}
 
 function card(it){
   const b=it.type==='best',imgs=it.images||[];
-  const pics=imgs.length?`<div class="imgs">${imgs.map((s,i)=>`<div class="im${i?'':' main'}"><img src="${s}" alt="제품 사진 ${i+1}"><button class="rm" type="button" data-i="${i}" aria-label="사진 삭제">×</button></div>`).join('')}</div>`:'';
+  const pics=imgs.length?`<div class="imgs">${imgs.map((s,i)=>`<div class="im${i?'':' main'}"><img src="${s}" alt="제품 사진 ${i+1}"><button class="zm" type="button" data-i="${i}" aria-label="확대">⤢</button><button class="rm" type="button" data-i="${i}" aria-label="사진 삭제">×</button></div>`).join('')}</div>`:'';
   const hint=imgs.length<MAXIMG?`<p class="hint">${imgs.length?'사진 추가 (클릭 후 Ctrl+V)':'클릭 후 Ctrl+V로 붙여넣기, 더블클릭하면 파일 선택, 끌어다 놓기도 돼요'}</p>`:'';
   return `<article class="card ${it.type}" data-id="${it.id}">
 <div class="top"><div class="lft">${filter==='all'?'<span class="grip" draggable="true" title="끌어서 순서 변경">⠿ 이동</span>':''}<select class="type" aria-label="구분">${[['best','베스트'],['mid','낫배드'],['worst','워스트']].map(([v,l])=>`<option value="${v}"${it.type===v?' selected':''}>${l}</option>`).join('')}</select></div><button class="del" type="button">삭제</button></div>
@@ -234,7 +253,7 @@ function card(it){
 <label>제품명<input data-f="name" value="${esc(it.name)}" placeholder="예: ETERNAL CROP FULL ZIP-UP KNIT"></label>
 <div class="row3"><label>컬러<input data-f="color" value="${esc(it.color)}" placeholder="예: 다크그레이"></label>
 <label>누적수량(장)<input data-f="qty" type="number" min="0" inputmode="numeric" value="${esc(it.qty)}"></label>
-<label>발매차수<select data-f="batch">${BATCHES.map(v=>`<option value="${v}"${v===(it.batch||'')?' selected':''}>${v?v+'차':'미지정'}</option>`).join('')}</select></label></div>
+<label>발매차수<input data-bi list="dl-batch" inputmode="decimal" placeholder="예: 2.5" value="${esc(it.batch)}"></label></div>
 <div class="row3"><label>정가(원)<input data-f="price" type="number" min="0" inputmode="numeric" value="${esc(it.price)}"></label>
 <label>판매가(원)<input data-f="sale" type="number" min="0" inputmode="numeric" value="${esc(it.sale)}"></label>
 <label>누적 매출(원)<input data-f="sales" type="number" min="0" inputmode="numeric" value="${esc(it.sales)}"></label>
@@ -254,7 +273,7 @@ function render(){
   const vis=items.filter(i=>filter==='all'||i.type===filter);
   const keys=[...new Set(vis.map(i=>i.batch||''))].sort((a,b)=>a===''?-1:b===''?1:a-b);
   $('#grid').innerHTML=vis.length?keys.map(k=>{const l=vis.filter(i=>(i.batch||'')===k).sort(byOrder);return `<section class="sec" data-batch="${k}"><div class="div"><span>${k?k+'차 발매':'발매차수 미지정'}</span><em>${l.length}개</em></div><div class="grid">${l.map(card).join('')}</div></section>`}).join(''):`<div class="empty"><p>아직 등록한 아이템이 없어요. 첫 카드를 만들어 보세요.</p></div>`;
-  document.querySelectorAll('.seg button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.f===filter));fitAll();
+  document.querySelectorAll('.seg button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.f===filter));fitAll();updDL();
   stats();
 }
 const find=el=>items.find(i=>i.id===el.closest('.card')?.dataset.id);
@@ -270,7 +289,6 @@ async function addImages(it,files){
 $('#add').onclick=()=>{
   const it={id:'i'+Date.now(),type:filter==='all'?'best':filter,name:'',color:'',qty:'',price:'',sale:'',sales:'',reason:'',note:'',launch:'',action:'미정',batch:'',order:Math.min(0,...items.map(i=>i.order??0))-1,images:[],created:Date.now()};
   items.push(it);save(it);render();
-  document.querySelector(`[data-id="${it.id}"] [data-f="name"]`)?.focus();
 };
 document.querySelectorAll('.seg button').forEach(b=>b.onclick=()=>{filter=b.dataset.f;render()});
 
@@ -285,6 +303,7 @@ grid.addEventListener('change',e=>{
 });
 grid.addEventListener('click',e=>{
   const it=find(e.target);if(!it)return;
+  if(e.target.classList.contains('zm')){openLB(it.images,Number(e.target.dataset.i));return}
   if(e.target.classList.contains('rm')){e.stopPropagation();it.images.splice(Number(e.target.dataset.i),1);save(it);render();return}
   if(e.target.classList.contains('del')){
     const b=e.target;
@@ -293,7 +312,7 @@ grid.addEventListener('click',e=>{
     return}
   if(e.target.closest('.drop')){const d=e.target.closest('.drop');d.focus();if(matchMedia('(pointer:coarse)').matches&&(it.images||[]).length<MAXIMG)d.closest('.card').querySelector('.file').click()}
 });
-grid.addEventListener('dblclick',e=>{const d=e.target.closest('.drop'),it=d&&find(d);if(it&&(it.images||[]).length<MAXIMG)d.closest('.card').querySelector('.file').click()});
+grid.addEventListener('dblclick',e=>{if(e.target.closest('.rm,.zm'))return;const d=e.target.closest('.drop'),it=d&&find(d);if(it&&(it.images||[]).length<MAXIMG)d.closest('.card').querySelector('.file').click()});
 grid.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.classList.contains('drop'))e.target.closest('.card').querySelector('.file').click()});
 const clearMarks=()=>document.querySelectorAll('.mk-before,.mk-after,.mk-end').forEach(n=>n.classList.remove('mk-before','mk-after','mk-end'));
 const isAfter=(c,e)=>{const r=c.getBoundingClientRect();return c.parentElement.clientWidth>r.width*1.5?e.clientX>r.left+r.width/2:e.clientY>r.top+r.height/2};
@@ -321,6 +340,7 @@ const COLS=[['name','제품명','text'],['batch','차수','batch'],['imp','중�
 const S={rows:[],meta:{id:'__s27meta',kind:'s27',people:['임병하','이효은','김민기','서민균','이재하','박정석']}};
 const dcls=(r,k)=>{const v=r[k];if(!v||stOf(r)==='done')return '';const d=(new Date(v+'T00:00:00')-new Date().setHours(0,0,0,0))/864e5;return d<0?'late':d<=7?'soon':''};
 function cell(r,[k,,t]){const v=esc(r[k]);
+  if(t==='batch')return `<input data-bi list="dl-batch" inputmode="decimal" placeholder="예: 2.5" value="${v}">`;
   if(t==='area')return `<textarea data-k="${k}" rows="2" style="min-height:44px">${v}</textarea>`;
   if(t==='text')return `<input data-k="${k}" value="${v}">`;
   if(t==='date')return `<input data-k="${k}" type="date" value="${v}" class="${k.endsWith('DL')?dcls(r,k):''}">`;
@@ -328,10 +348,11 @@ function cell(r,[k,,t]){const v=esc(r[k]);
   if(t.startsWith('dl-'))return `<input data-k="${k}" list="${t}" value="${v}">`;
   const o0=t==='batch'?BATCHES:t==='owner'?[...new Set(['',...S.meta.people,r.owner||''])]:SO[t],o=r[k]&&!o0.includes(r[k])?[...o0,r[k]]:o0;
   return `<select data-k="${k}" class="${selCls(k,r[k])}">${o.map(x=>`<option value="${esc(x)}"${x===(r[k]||'')?' selected':''}>${t==='batch'&&x?x+'차':x||'-'}</option>`).join('')}</select>`}
-function kpi(){const n=S.rows.length,c=(k,v)=>S.rows.filter(r=>r[k]===v).length,late=S.rows.filter(r=>dcls(r,'orderDL')==='late'||dcls(r,'logiDL')==='late').length;
-  $('#k27').innerHTML=[['전체 아이템',n,'mid'],['누끼 완료',`${c('nuki','완료')}/${n}`,'best'],['입고 완료',`${S.rows.filter(r=>stOf(r)==='done').length}/${n}`,'best'],['마감 지남',late,'worst']].map(([l,v,t])=>`<div class="stat ${t}"><div class="t">${l}</div><div class="n">${v}</div></div>`).join('')}
+function kpi(){const n=S.rows.length,c=(k,v)=>S.rows.filter(r=>r[k]===v).length;
+  $('#k27').innerHTML=[['전체 아이템',n,'mid'],['누끼 완료',`${c('nuki','완료')}/${n}`,'best'],['입고 완료',`${S.rows.filter(r=>stOf(r)==='done').length}/${n}`,'best']].map(([l,v,t])=>`<div class="stat ${t}"><div class="t">${l}</div><div class="n">${v}</div></div>`).join('')}
 const row=el=>S.rows.find(r=>r.id===el.closest('[data-id]')?.dataset.id);
-async function setImg(r,f){if(!r||!f||!f.type.startsWith('image/'))return;try{r.image=await shrink(f);save(r);renderS()}catch(e){}}
+const imgsOf=r=>r.images&&r.images.length?r.images:(r.image?[r.image]:[]);
+async function setImg(r,files){if(!r||!files)return;const fs=(files.length===undefined?[files]:[...files]).filter(f=>f&&f.type&&f.type.startsWith('image/'));if(!fs.length)return;const L=imgsOf(r).slice();r.image='';for(const f of fs){if(L.length>=MAXIMG)break;try{L.push(await shrink(f))}catch(e){}}r.images=L;save(r);renderS()}
 const fit=t=>{t.style.height='auto';t.style.height=(t.scrollHeight+2)+'px'};
 const fitAll=()=>document.querySelectorAll('textarea').forEach(t=>{if(t.offsetParent)fit(t)});
 document.addEventListener('input',e=>{if(e.target.tagName==='TEXTAREA')fit(e.target)});
@@ -347,6 +368,25 @@ addEventListener('resize',fitAll);
     const b=h.s.dataset.batch,list=coll.filter(x=>(x.batch||'')===b&&x!==it).sort(byOrder);let idx=list.length;if(h.c)idx=list.findIndex(x=>x.id===h.c.dataset.id)+(aft(h.c,e)?1:0);
     it.batch=b;list.splice(idx,0,it);list.forEach((x,i)=>{x.order=i;save(x)});t.p2?renderS():render()};
   document.addEventListener('pointerup',end);document.addEventListener('pointercancel',end)})();
+const lb=$('#lb');let lbL=[],lbI=0;
+function showLB(){lb.querySelector('img').src=lbL[lbI];lb.querySelector('.lbp').style.display=lb.querySelector('.lbn').style.display=lbL.length>1?'':'none'}
+function openLB(L,i){if(!L||!L.length)return;lbL=L;lbI=i||0;showLB();lb.hidden=false}
+const lbStep=d=>{lbI=(lbI+d+lbL.length)%lbL.length;showLB()};
+lb.addEventListener('click',e=>{if(e.target.closest('.lbp')){lbStep(-1);return}if(e.target.closest('.lbn')){lbStep(1);return}if(e.target.tagName==='IMG')return;lb.hidden=true});
+document.addEventListener('keydown',e=>{if(lb.hidden)return;if(e.key==='Escape')lb.hidden=true;else if(e.key==='ArrowLeft')lbStep(-1);else if(e.key==='ArrowRight')lbStep(1)});
+let cw=340;
+const setCW=v=>{cw=Math.max(260,Math.min(640,Math.round(v/20)*20));document.documentElement.style.setProperty('--cw',cw+'px');$('#zr').value=cw;try{localStorage.setItem('cw',cw)}catch(e){}};
+try{const v=parseInt(localStorage.getItem('cw'));if(v)cw=v}catch(e){}
+setCW(cw);
+$('#zout').onclick=()=>setCW(cw-40);$('#zin').onclick=()=>setCW(cw+40);$('#zr').oninput=e=>setCW(Number(e.target.value));
+document.addEventListener('wheel',e=>{if(!e.ctrlKey)return;e.preventDefault();setCW(cw+(e.deltaY>0?-40:40))},{passive:false});
+const normBatch=v=>{const n=parseFloat(String(v).replace(/차/g,'').trim());return Number.isFinite(n)&&n>0?String(n):''};
+document.addEventListener('change',e=>{const t=e.target;if(!t.matches||!t.matches('[data-bi]'))return;
+  const card=t.closest('.card'),p2=!!t.closest('#p2'),coll=p2?S.rows:items,it=card&&coll.find(x=>x.id===card.dataset.id);if(!it)return;
+  const v=normBatch(t.value);it.batch=v;it.order=Math.min(0,...coll.filter(i=>i!==it&&(i.batch||'')===v).map(i=>i.order??0))-1;save(it);p2?renderS():render()});
+function updDL(){let d=document.getElementById('dl-batch');if(!d){d=document.createElement('datalist');d.id='dl-batch';document.body.appendChild(d)}
+  const st=new Set(['1','2','3','4','5','6','7','8','9','10']);[...items,...S.rows].forEach(x=>{if(x.batch)st.add(x.batch)});
+  d.innerHTML=[...st].sort((a,b)=>a-b).map(v=>`<option value="${v}">${v}차</option>`).join('')}
 let hov=null;
 document.addEventListener('mouseover',e=>{hov=e.target.closest('.drop,.th')||hov});
 document.addEventListener('mouseout',e=>{if(hov&&!hov.contains(e.relatedTarget)&&e.target.closest('.drop,.th')===hov)hov=null});
@@ -354,7 +394,7 @@ document.addEventListener('paste',e=>{
   const fs=[...(e.clipboardData?.items||[])].filter(i=>i.kind==='file'&&i.type.startsWith('image/')).map(i=>i.getAsFile()).filter(Boolean);if(!fs.length)return;
   const a=document.activeElement,el=(a&&a.closest&&a.closest('.card,tr[data-id]'))||(hov&&hov.closest('.card,tr[data-id]'));
   if(!el)return;e.preventDefault();
-  if(el.closest('#p2')){setImg(S.rows.find(x=>x.id===el.dataset.id),fs[0])}
+  if(el.closest('#p2')){setImg(S.rows.find(x=>x.id===el.dataset.id),fs)}
   else{const it=items.find(x=>x.id===el.dataset.id);if(it)addImages(it,fs)}});
 const stOf=r=>r.stage||(r.done?'done':'');
 const selCls=(k,v)=>k==='imp'?({'상':'imp-hi','중':'imp-mid','하':'imp-lo'}[v]||''):k==='nuki'&&v==='완료'?'nuki-done':'';
@@ -365,34 +405,35 @@ function renderS(){
   const card2=r=>`<article class="card s-${stOf(r)||'none'}${r.gb?' gb':''}" data-id="${r.id}">
 <div class="top"><div class="lft"><span class="grip" draggable="true" title="끌어서 순서 변경">⠿ 이동</span><button type="button" class="gbtn${r.gb?' on':''}" data-gb>공동구매</button></div><button class="del" type="button">삭제</button></div>
 <div class="stg">${[['sample','샘플진행중'],['main','메인생산진행중'],['done','입고완료']].map(([v,l])=>`<button type="button" data-stage="${v}" class="${stOf(r)===v?'on':''}">${l}</button>`).join('')}</div>
-<div class="drop" tabindex="0" role="button" aria-label="사진 추가">${r.image?`<div class="imgs"><div class="im main"><img src="${r.image}" alt="제품 사진"><button class="rm" type="button" aria-label="사진 삭제">×</button></div></div>`:'<p class="hint">클릭 후 Ctrl+V로 붙여넣기, 더블클릭하면 파일 선택, 끌어다 놓기도 돼요</p>'}</div>
-<input class="file" type="file" accept="image/*" hidden>
+<div class="drop" tabindex="0" role="button" aria-label="사진 추가">${imgsOf(r).length?`<div class="imgs">${imgsOf(r).map((x,i)=>`<div class="im${i?'':' main'}"><img src="${x}" alt="제품 사진 ${i+1}"><button class="zm" type="button" data-i="${i}" aria-label="확대">⤢</button><button class="rm" type="button" data-i="${i}" aria-label="사진 삭제">×</button></div>`).join('')}</div>`:''}${imgsOf(r).length<MAXIMG?`<p class="hint">${imgsOf(r).length?'사진 추가 (클릭 후 Ctrl+V)':'클릭 후 Ctrl+V로 붙여넣기, 더블클릭하면 파일 선택, 끌어다 놓기도 돼요'}</p>`:''}</div>
+<input class="file" type="file" accept="image/*" multiple hidden>
 ${F(r,'name')}
 <div class="row">${F(r,'batch')}${F(r,'imp')}</div>
 <div class="row3">${F(r,'cat')}${F(r,'color')}${F(r,'qty')}</div>
 <div class="row">${F(r,'maker')}${F(r,'owner')}</div>
 <div class="row">${F(r,'eta')}${F(r,'launch')}</div>
-<div class="row">${F(r,'orderDL')}${F(r,'logiDL')}</div>
 ${F(r,'nuki')}
 ${F(r,'note')}
 </article>`;
+  cardS=card2;
   $('#s27').innerHTML=(R.length?keys.map(k=>{const l=R.filter(r=>r.batch===k);return `<section class="sec" data-batch="${k}"><div class="div"><span>${k?k+'차':'차수 미지정'}</span><em>${l.length}개</em></div><div class="grid">${l.map(card2).join('')}</div></section>`}).join(''):`<div class="empty"><p>아직 아이템이 없어요. 아이템 추가를 눌러 시작하세요.</p></div>`)+`<datalist id="dl-maker">${[...new Set(MAKERS.concat(S.rows.map(r=>r.maker).filter(Boolean)))].map(x=>`<option value="${esc(x)}">`).join('')}</datalist>`;
-  kpi();fitAll()}
+  kpi();fitAll();updDL()}
 function initS(){
   const p=$('#ppl'),bd=$('#s27');p.value=S.meta.people.join(', ');
   p.addEventListener('change',()=>{S.meta.people=p.value.split(/[,，]/).map(s=>s.trim()).filter(Boolean);save(S.meta);renderS()});
-  $('#add27').onclick=()=>{const r={id:'s'+Date.now(),kind:'s27',name:'',batch:'',grade:'',imp:'',cat:'',maker:'',eta:'',status:'',launch:'',qty:'',orderDL:'',logiDL:'',owner:'',color:'',plan:'미정',note:'',nuki:'대기중',recv:'대기중',image:'',order:Date.now()};S.rows.push(r);save(r);renderS();bd.querySelector(`[data-id="${r.id}"] [data-k="name"]`)?.focus()};
+  $('#add27').onclick=()=>{const r={id:'s'+Date.now(),kind:'s27',name:'',batch:'',grade:'',imp:'',cat:'',maker:'',eta:'',status:'',launch:'',qty:'',orderDL:'',logiDL:'',owner:'',color:'',plan:'미정',note:'',nuki:'대기중',recv:'대기중',image:'',images:[],order:Date.now()};S.rows.push(r);save(r);renderS()};
   bd.addEventListener('input',e=>{const k=e.target.dataset.k,r=row(e.target);if(!k||!r)return;r[k]=e.target.value;save(r);if(k==='orderDL'||k==='logiDL')e.target.className=dcls(r,k);kpi()});
-  bd.addEventListener('change',e=>{const t=e.target;if(t.dataset.done!==undefined){const r=row(t);if(r){r.done=t.checked;save(r);renderS()}return}if(t.type==='file'){setImg(row(t),t.files[0]);return}const k=t.dataset.k;if(t.tagName==='SELECT'&&(k==='batch'||k==='recv'))renderS()});
+  bd.addEventListener('change',e=>{const t=e.target;if(t.dataset.done!==undefined){const r=row(t);if(r){r.done=t.checked;save(r);renderS()}return}if(t.type==='file'){setImg(row(t),t.files);t.value='';return}const k=t.dataset.k;if(t.tagName==='SELECT'&&(k==='batch'||k==='recv'))renderS()});
   bd.addEventListener('click',e=>{const r=row(e.target);if(!r)return;
     const gb=e.target.closest('[data-gb]');if(gb){r.gb=!r.gb;save(r);renderS();return}
     const sb=e.target.closest('.stg button');if(sb){r.stage=stOf(r)===sb.dataset.stage?'':sb.dataset.stage;r.done=false;save(r);renderS();return}
-    if(e.target.classList.contains('rm')){r.image='';save(r);renderS();return}
+    if(e.target.classList.contains('zm')){openLB(imgsOf(r),Number(e.target.dataset.i));return}
+    if(e.target.classList.contains('rm')){const L=imgsOf(r).slice();L.splice(Number(e.target.dataset.i),1);r.images=L;r.image='';save(r);renderS();return}
     if(e.target.classList.contains('del')){const b=e.target;if(b.classList.contains('arm')){S.rows=S.rows.filter(x=>x!==r);remove(r.id);renderS()}else{b.classList.add('arm');b.textContent='삭제 확인';setTimeout(()=>{b.classList.remove('arm');b.textContent='삭제'},3000)}return}
     const d=e.target.closest('.drop');if(d){d.focus();if(matchMedia('(pointer:coarse)').matches)d.closest('.card').querySelector('.file').click()}});
   bd.addEventListener('change',e=>{const t=e.target;if(t.tagName==='SELECT'&&t.dataset.k)t.className=selCls(t.dataset.k,t.value)});
   bd.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing&&e.target.tagName==='TEXTAREA'&&e.target.dataset.k){e.preventDefault();e.target.blur()}});
-  bd.addEventListener('dblclick',e=>{const d=e.target.closest('.drop');if(d)d.closest('.card').querySelector('.file').click()});
+  bd.addEventListener('dblclick',e=>{if(e.target.closest('.rm,.zm'))return;const d=e.target.closest('.drop');if(d)d.closest('.card').querySelector('.file').click()});
   let dragR=null;
   const clr=()=>bd.querySelectorAll('.mk-before,.mk-after,.mk-end').forEach(n=>n.classList.remove('mk-before','mk-after','mk-end'));
   const aft=(c,e)=>{const r=c.getBoundingClientRect();return c.parentElement.clientWidth>r.width*1.5?e.clientX>r.left+r.width/2:e.clientY>r.top+r.height/2};
@@ -408,9 +449,50 @@ function initS(){
       const b=s.dataset.batch,list=S.rows.filter(x=>x.batch===b&&x!==it).sort((a,z)=>a.order-z.order);
       let idx=list.length;if(c)idx=list.findIndex(x=>x.id===c.dataset.id)+(aft(c,e)?1:0);
       it.batch=b;list.splice(idx,0,it);list.forEach((x,i)=>{x.order=i;save(x)});dragR=null;renderS();return}
-    const d=e.target.closest('.drop');if(!d)return;e.preventDefault();d.classList.remove('over');setImg(row(d),e.dataTransfer.files[0])});
+    const d=e.target.closest('.drop');if(!d)return;e.preventDefault();d.classList.remove('over');setImg(row(d),e.dataTransfer.files)});
   renderS()}
 window.addEventListener('drop',e=>e.preventDefault());
+
+
+$('#importOld').onclick=()=>{
+  if(!db){alert('먼저 Supabase 연결을 확인해 주세요.');return}
+  $('#importFile').click();
+};
+$('#importFile').addEventListener('change',async e=>{
+  const f=e.target.files&&e.target.files[0];if(!f)return;
+  if(!confirm('선택한 기존 HTML의 아이템을 Supabase로 가져옵니다.\n같은 ID의 데이터가 이미 있으면 기존 항목을 갱신합니다.\n계속할까요?')){e.target.value='';return}
+  const btn=$('#importOld');btn.disabled=true;btn.textContent='가져오는 중…';
+  try{
+    setSaved('기존 파일 읽는 중…');
+    const html=await f.text();
+    const match=html.match(/<script\b(?=[^>]*\bid=["']seed["'])(?=[^>]*\btype=["']application\/json["'])[^>]*>([\s\S]*?)<\/script>/i);
+    if(!match)throw new Error('파일 안에서 기존 데이터(seed)를 찾지 못했습니다.');
+    const seed=JSON.parse(match[1]);
+    if(!Array.isArray(seed.data)||!seed.data.length)throw new Error('가져올 데이터가 없습니다.');
+    const rows=seed.data.filter(x=>x&&x.id);
+    for(let i=0;i<rows.length;i+=4){
+      await db.put(rows.slice(i,i+4));
+      setSaved(`가져오는 중… ${Math.min(i+4,rows.length)} / ${rows.length}`);
+    }
+    const all=await db.all();
+    meta=all.find(x=>x.id==='__meta')||meta;
+    S.meta=all.find(x=>x.id==='__s27meta')||S.meta;
+    items=all.filter(x=>x.id!=='__meta'&&x.kind!=='s27');
+    S.rows=all.filter(x=>x.kind==='s27'&&!x.id.startsWith('__'));
+    items.forEach(x=>{if(x.order==null)x.order=-(x.created||0)/1e3});
+    $('#title').value=meta.title||'2026 아이템 복기';
+    $('#ppl').value=(S.meta.people||[]).join(', ');
+    renderS();render();
+    setSaved(`가져오기 완료 · 총 ${rows.length}개 항목`);
+    alert(`가져오기 완료!\n총 ${rows.length}개 항목을 불러왔습니다.`);
+  }catch(err){
+    console.error(err);
+    setSaved('가져오기 실패: '+(err.message||'오류가 발생했습니다.'));
+    alert('가져오기에 실패했습니다.\n'+(err.message||err));
+  }finally{
+    btn.disabled=false;btn.textContent='기존 데이터 가져오기';e.target.value='';
+  }
+});
 
 (async()=>{
   const bn=$('#setup');let all=[];

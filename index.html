@@ -178,8 +178,8 @@ const num=n=>Number(n||0).toLocaleString('ko-KR');
 const won=n=>n>=1e8?(n/1e8).toFixed(2).replace(/\.?0+$/,'')+'억원':n>=1e4?num(Math.round(n/1e4))+'만원':num(n)+'원';
 const byOrder=(a,b)=>(a.order??0)-(b.order??0);
 
-const SB_URL='sb_publishable_kBpCqxQZw3drAZyXpUEYyg_CAWEnEAo',BUCKET='imgs';
-let sb=null;
+const SB_URL='https://dxzqnfrhipiiyxdjpipi.supabase.co',SB_KEY='sb_publishable_kBpCqxQZw3drAZyXpUEYyg_CAWEnEAo',BUCKET='imgs';
+  let sb=null;
 const d2b=s=>{const [h,b]=s.split(','),m=(h.match(/:(.*?);/)||[])[1]||'image/jpeg',bin=atob(b),u=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);return new Blob([u],{type:m})};
 function sbAd(c){
   const up=async s=>{if(typeof s!=='string'||!s.startsWith('data:'))return s;const p='i/'+Date.now().toString(36)+Math.random().toString(36).slice(2,8)+'.jpg',{error}=await c.storage.from(BUCKET).upload(p,d2b(s),{contentType:'image/jpeg',cacheControl:'31536000'});if(error)throw error;return c.storage.from(BUCKET).getPublicUrl(p).data.publicUrl};

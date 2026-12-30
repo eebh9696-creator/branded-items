@@ -151,6 +151,21 @@ select.nuki-done{background:var(--org);border-color:var(--org);color:#fff;font-w
 .lbtools{display:flex;gap:8px;flex-wrap:wrap}
 .tbtn{border:1px solid var(--line);background:var(--field);color:var(--ink);border-radius:6px;padding:8px 14px;font:inherit;font-size:13px;font-weight:700;cursor:pointer}
 .dupb{border:0;background:none;color:var(--muted);font:inherit;font-size:13px;cursor:pointer;padding:4px 6px}
+.hrow{display:flex;overflow-x:auto;gap:14px;padding:4px 2px 12px;align-items:flex-start;-webkit-overflow-scrolling:touch}
+.hrow .card{flex:0 0 auto;width:var(--cw,340px)}
+.drop{position:relative}
+.car{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;overscroll-behavior-x:contain;scrollbar-width:none;border-radius:4px}
+.car::-webkit-scrollbar{display:none}
+.slide{flex:0 0 100%;scroll-snap-align:center;position:relative;height:260px}
+#p3 .slide{height:200px}
+.slide img{width:100%;height:100%;object-fit:contain;display:block}
+.cnav{position:absolute;top:calc(50% - 22px);width:30px;height:44px;border:0;background:rgba(0,0,0,.45);color:#fff;font-size:22px;line-height:1;cursor:pointer;z-index:2}
+.cnav.cp{left:0;border-radius:0 8px 8px 0}.cnav.cn{right:0;border-radius:8px 0 0 8px}
+.dots{display:flex;justify-content:center;gap:6px;padding:4px 0 0}
+.dots i{width:7px;height:7px;border-radius:50%;background:var(--line)}
+.dots i.on{background:var(--acc)}
+.card.excl{box-shadow:0 0 0 2px var(--worst)}
+.cnt{font-weight:700;font-size:13px;align-self:center;min-width:36px;text-align:center}
 </style>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 </head>
@@ -196,7 +211,7 @@ select.nuki-done{background:var(--org);border-color:var(--org);color:#fff;font-w
   <div class="saved" aria-live="polite"></div>
   <div class="stats" id="k3"></div>
   <div class="bar">
-    <div class="lbtools"><button type="button" class="tbtn" id="lbimp">신규 시즌 아이템 가져오기</button><button type="button" class="tbtn" id="lbmore">착 늘리기 (+5)</button></div>
+    <div class="lbtools"><button type="button" class="tbtn" id="lbimp">신규 시즌 아이템 가져오기</button><button type="button" class="tbtn" id="lbminus">착 −1</button><span id="lbcnt" class="cnt"></span><button type="button" class="tbtn" id="lbplus">착 +1</button></div>
     <button type="button" class="add" id="add3">제품 카드 추가</button>
   </div>
   <div id="s3"></div>
@@ -268,7 +283,7 @@ im.onerror=()=>{URL.revokeObjectURL(u);rej()};im.src=u})}
 
 function card(it){
   const b=it.type==='best',imgs=it.images||[];
-  const pics=imgs.length?`<div class="imgs">${imgs.map((s,i)=>`<div class="im${i?'':' main'}"><img src="${s}" alt="제품 사진 ${i+1}"><button class="zm" type="button" data-i="${i}" aria-label="확대">⤢</button><button class="rm" type="button" data-i="${i}" aria-label="사진 삭제">×</button></div>`).join('')}</div>`:'';
+  const pics=photoHTML(imgs);
   const hint=imgs.length<MAXIMG?`<p class="hint">${imgs.length?'사진 추가 (클릭 후 Ctrl+V)':'클릭 후 Ctrl+V로 붙여넣기, 더블클릭하면 파일 선택, 끌어다 놓기도 돼요'}</p>`:'';
   return `<article class="card ${it.type}" data-id="${it.id}">
 <div class="top"><div class="lft">${filter==='all'?'<span class="grip" draggable="true" title="끌어서 순서 변경">⠿ 이동</span>':''}<select class="type" aria-label="구분">${[['best','베스트'],['mid','낫배드'],['worst','워스트']].map(([v,l])=>`<option value="${v}"${it.type===v?' selected':''}>${l}</option>`).join('')}</select></div><button class="del" type="button">삭제</button></div>
@@ -293,7 +308,7 @@ function stats(){
     const l=items.filter(i=>i.type===t);$('#'+n).textContent=l.length;$('#'+q).textContent=num(l.reduce((s,i)=>s+(Number(i.qty)||0),0));$('#'+r).textContent=won(l.reduce((s,i)=>s+(Number(i.sales)||0),0));
   }
 }
-function render(){
+function render0(){
   const vis=items.filter(i=>filter==='all'||i.type===filter);
   const keys=[...new Set(vis.map(i=>i.batch||''))].sort((a,b)=>a===''?-1:b===''?1:a-b);
   $('#grid').innerHTML=vis.length?keys.map(k=>{const l=vis.filter(i=>(i.batch||'')===k).sort(byOrder);return `<section class="sec" data-batch="${k}"><div class="div"><span>${k?k+'차 발매':'발매차수 미지정'}</span><em>${l.length}개</em></div><div class="grid">${l.map(card).join('')}</div></section>`}).join(''):`<div class="empty"><p>아직 등록한 아이템이 없어요. 첫 카드를 만들어 보세요.</p></div>`;
@@ -307,7 +322,7 @@ async function addImages(it,files){
   for(const f of [...files].filter(f=>f.type.startsWith('image/')).slice(0,room)){
     try{(it.images=it.images||[]).push(await shrink(f))}catch(e){}
   }
-  save(it);render();
+  CI.set(it.id,(it.images||[]).length-1);save(it);render();
 }
 
 $('#add').onclick=()=>{
@@ -336,10 +351,10 @@ grid.addEventListener('click',e=>{
     return}
   if(e.target.closest('.drop')){const d=e.target.closest('.drop');d.focus();if(matchMedia('(pointer:coarse)').matches&&(it.images||[]).length<MAXIMG)d.closest('.card').querySelector('.file').click()}
 });
-grid.addEventListener('dblclick',e=>{if(e.target.closest('.rm,.zm'))return;const d=e.target.closest('.drop'),it=d&&find(d);if(it&&(it.images||[]).length<MAXIMG)d.closest('.card').querySelector('.file').click()});
+grid.addEventListener('dblclick',e=>{if(e.target.closest('.rm,.zm,.cnav'))return;const d=e.target.closest('.drop'),it=d&&find(d);if(it&&(it.images||[]).length<MAXIMG)d.closest('.card').querySelector('.file').click()});
 grid.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.classList.contains('drop'))e.target.closest('.card').querySelector('.file').click()});
 const clearMarks=()=>document.querySelectorAll('.mk-before,.mk-after,.mk-end').forEach(n=>n.classList.remove('mk-before','mk-after','mk-end'));
-const isAfter=(c,e)=>{const r=c.getBoundingClientRect();return c.parentElement.classList.contains('lrow')||c.parentElement.clientWidth>r.width*1.5?e.clientX>r.left+r.width/2:e.clientY>r.top+r.height/2};
+const isAfter=(c,e)=>{const r=c.getBoundingClientRect();return c.parentElement.classList.contains('lrow')||c.parentElement.classList.contains('hrow')||c.parentElement.clientWidth>r.width*1.5?e.clientX>r.left+r.width/2:e.clientY>r.top+r.height/2};
 grid.addEventListener('dragstart',e=>{const g=e.target.closest&&e.target.closest('.grip');if(!g)return;const c=g.closest('.card');dragId=c.dataset.id;e.dataTransfer.effectAllowed='move';e.dataTransfer.setData('text/plain',dragId);e.dataTransfer.setDragImage(c,24,24);setTimeout(()=>c.classList.add('dragging'),0)});
 grid.addEventListener('dragend',()=>{dragId=null;clearMarks();document.querySelectorAll('.dragging').forEach(c=>c.classList.remove('dragging'))});
 ['dragenter','dragover'].forEach(t=>grid.addEventListener(t,e=>{
@@ -376,21 +391,21 @@ function kpi(){const n=S.rows.length,c=(k,v)=>S.rows.filter(r=>r[k]===v).length;
   $('#k27').innerHTML=[['전체 아이템',n,'mid'],['누끼 완료',`${c('nuki','완료')}/${n}`,'best'],['입고 완료',`${S.rows.filter(r=>stOf(r)==='done').length}/${n}`,'best']].map(([l,v,t])=>`<div class="stat ${t}"><div class="t">${l}</div><div class="n">${v}</div></div>`).join('')}
 const row=el=>S.rows.find(r=>r.id===el.closest('[data-id]')?.dataset.id);
 const imgsOf=r=>r.images&&r.images.length?r.images:(r.image?[r.image]:[]);
-async function setImg(r,files){if(!r||!files)return;const fs=(files.length===undefined?[files]:[...files]).filter(f=>f&&f.type&&f.type.startsWith('image/'));if(!fs.length)return;const L=imgsOf(r).slice();r.image='';for(const f of fs){if(L.length>=MAXIMG)break;try{L.push(await shrink(f))}catch(e){}}r.images=L;save(r);r.kind==='lb'?renderL():renderS()}
+async function setImg(r,files){if(!r||!files)return;const fs=(files.length===undefined?[files]:[...files]).filter(f=>f&&f.type&&f.type.startsWith('image/'));if(!fs.length)return;const L=imgsOf(r).slice();r.image='';for(const f of fs){if(L.length>=MAXIMG)break;try{L.push(await shrink(f))}catch(e){}}r.images=L;CI.set(r.id,L.length-1);save(r);r.kind==='lb'?renderL():renderS()}
 const fit=t=>{t.style.height='auto';t.style.height=(t.scrollHeight+2)+'px'};
-const fitAll=()=>document.querySelectorAll('textarea').forEach(t=>{if(t.offsetParent)fit(t)});
+const fitAll=()=>{document.querySelectorAll('textarea').forEach(t=>{if(t.offsetParent)fit(t)});restoreCars()};
 document.addEventListener('input',e=>{if(e.target.tagName==='TEXTAREA')fit(e.target)});
 addEventListener('resize',fitAll);
 (()=>{let td=null;
   const clr=()=>document.querySelectorAll('.mk-before,.mk-after,.mk-end').forEach(n=>n.classList.remove('mk-before','mk-after','mk-end'));
   const hit=e=>{const el=document.elementFromPoint(e.clientX,e.clientY);return {c:el&&el.closest('.card'),s:el&&el.closest('.sec')}};
-  const aft=(c,e)=>{const r=c.getBoundingClientRect();return c.parentElement.classList.contains('lrow')||c.parentElement.clientWidth>r.width*1.5?e.clientX>r.left+r.width/2:e.clientY>r.top+r.height/2};
+  const aft=(c,e)=>{const r=c.getBoundingClientRect();return c.parentElement.classList.contains('lrow')||c.parentElement.classList.contains('hrow')||c.parentElement.clientWidth>r.width*1.5?e.clientX>r.left+r.width/2:e.clientY>r.top+r.height/2};
   document.addEventListener('pointerdown',e=>{if(e.pointerType==='mouse')return;const g=e.target.closest&&e.target.closest('.grip');if(!g)return;const c=g.closest('.card');if(!c)return;td={id:c.dataset.id,p2:!!c.closest('#p2'),p3:!!c.closest('#p3'),c,g};g.draggable=false;c.classList.add('dragging');try{g.setPointerCapture(e.pointerId)}catch(x){}e.preventDefault()});
-  document.addEventListener('pointermove',e=>{if(!td)return;clr();const h=hit(e);if(h.c&&h.c.dataset.id!==td.id)h.c.classList.add(aft(h.c,e)?'mk-after':'mk-before');else if(h.s&&!h.c)h.s.classList.add('mk-end');e.preventDefault()},{passive:false});
-  const end=e=>{if(!td)return;const t=td;td=null;clr();t.c.classList.remove('dragging');t.g.draggable=true;if(e.type==='pointercancel')return;const h=hit(e);if(!h.s)return;
+  document.addEventListener('pointermove',e=>{if(!td)return;asUpdate(e);clr();const h=hit(e);if(h.c&&h.c.dataset.id!==td.id)h.c.classList.add(aft(h.c,e)?'mk-after':'mk-before');else if(h.s&&!h.c)h.s.classList.add('mk-end');e.preventDefault()},{passive:false});
+  const end=e=>{if(!td)return;asStop();const t=td;td=null;clr();t.c.classList.remove('dragging');t.g.draggable=true;if(e.type==='pointercancel')return;const h=hit(e);if(!h.s)return;
     const coll=t.p3?LB.rows:t.p2?S.rows:items,it=coll.find(x=>x.id===t.id);if(!it||(h.c&&h.c.dataset.id===t.id))return;
-    const b=h.s.dataset.batch,list=coll.filter(x=>(x.batch||'')===b&&x!==it).sort(byOrder);let idx=list.length;if(h.c)idx=list.findIndex(x=>x.id===h.c.dataset.id)+(aft(h.c,e)?1:0);
-    it.batch=b;list.splice(idx,0,it);list.forEach((x,i)=>{x.order=i;save(x)});t.p3?renderL():t.p2?renderS():render()};
+    const kf=t.p3?lbKey:(x=>x.batch||''),b=h.s.dataset.batch,list=coll.filter(x=>kf(x)===b&&x!==it).sort(byOrder);let idx=list.length;if(h.c)idx=list.findIndex(x=>x.id===h.c.dataset.id)+(aft(h.c,e)?1:0);
+    it.batch=t.p3&&b[0]==='u'?'':b;if(t.p3)it.lane=b==='u2'?2:1;list.splice(idx,0,it);list.forEach((x,i)=>{x.order=i;save(x)});t.p3?renderL():t.p2?renderS():render()};
   document.addEventListener('pointerup',end);document.addEventListener('pointercancel',end)})();
 const lb=$('#lb');let lbL=[],lbI=0;
 function showLB(){lb.querySelector('img').src=lbL[lbI];lb.querySelector('.lbp').style.display=lb.querySelector('.lbn').style.display=lbL.length>1?'':'none'}
@@ -416,13 +431,13 @@ const LCATS=['','아우터','상의','하의','신발','액세서리','기타'],
 let cardLf=null;
 function kpiL(){const n=LB.rows.length,as=LB.rows.filter(r=>r.batch).length,st=LB.rows.filter(r=>r.star).length;
   $('#k3').innerHTML=[['전체 제품 카드',n,'mid'],['코디에 배정',`${as}/${n}`,'best'],['코디 미지정',n-as,'mid'],['★ 중요',st,'best']].map(([l,v,t])=>`<div class="stat ${t}"><div class="t">${l}</div><div class="n">${v}</div></div>`).join('')}
-function renderL(){
-  const mx=Math.max(25,LB.meta.max||25,...LB.rows.map(r=>Math.ceil(parseFloat(r.batch)||0)));
-  const keys=['',...Array.from({length:mx},(_,i)=>String(i+1))];
-  const bo=['',...keys.slice(1)].map(v=>`<option value="${v}">${v?v+'착':'미지정'}</option>`);
-  const cardL=r=>{const im=imgsOf(r);return `<article class="card${r.star?' star':''}" style="--c:var(--acc)" data-id="${r.id}">
-<div class="top"><div class="lft"><span class="grip" draggable="true" title="끌어서 이동">⠿ 이동</span></div><div><button class="dupb" type="button" data-dup>복제</button><button class="del" type="button">삭제</button></div></div>
-<div class="drop" tabindex="0" role="button" aria-label="사진 추가"><button class="stbtn${r.star?' on':''}" type="button" data-star aria-label="중요 표시">★</button>${im.length?`<div class="imgs">${im.map((x,i)=>`<div class="im${i?'':' main'}"><img src="${x}" alt="제품 사진 ${i+1}"><button class="zm" type="button" data-i="${i}" aria-label="확대">⤢</button><button class="rm" type="button" data-i="${i}" aria-label="사진 삭제">×</button></div>`).join('')}</div>`:''}${im.length<MAXIMG?`<p class="hint">${im.length?'사진 추가 (클릭 후 Ctrl+V)':'클릭 후 Ctrl+V, 더블클릭하면 파일 선택, 끌어다 놓기도 돼요'}</p>`:''}</div>
+function renderL0(){
+  const mx=Math.max(1,LB.meta.max||25,...LB.rows.map(r=>Math.ceil(parseFloat(r.batch)||0)));
+  const keys=['u1','u2',...Array.from({length:mx},(_,i)=>String(i+1))];
+  const bo=['',...keys.slice(2)].map(v=>`<option value="${v}">${v?v+'착':'미지정'}</option>`);
+  const cardL=r=>{const im=imgsOf(r);return `<article class="card${r.star?' star':''}${r.excl?' excl':''}" style="--c:var(--acc)" data-id="${r.id}">
+<div class="top"><div class="lft"><span class="grip" draggable="true" title="끌어서 이동">⠿ 이동</span><button class="gbtn${r.excl?' on':''}" type="button" data-excl>룩북 미포함</button></div><div><button class="dupb" type="button" data-dup>복제</button><button class="del" type="button">삭제</button></div></div>
+<div class="drop" tabindex="0" role="button" aria-label="사진 추가"><button class="stbtn${r.star?' on':''}" type="button" data-star aria-label="중요 표시">★</button>${photoHTML(im)}${im.length<MAXIMG?`<p class="hint">${im.length?'사진 추가 (클릭 후 Ctrl+V)':'클릭 후 Ctrl+V, 더블클릭하면 파일 선택, 끌어다 놓기도 돼요'}</p>`:''}</div>
 <input class="file" type="file" accept="image/*" multiple hidden>
 <label>제품명<input data-k="name" value="${esc(r.name)}"></label>
 <div class="row"><label>컬러<input data-k="color" value="${esc(r.color)}"></label><label>사이즈<input data-k="size" list="dl-size" value="${esc(r.size)}"></label></div>
@@ -431,31 +446,33 @@ function renderL(){
 </article>`};
   cardLf=cardL;
   const sizes=[...new Set(['XS','S','M','L','XL','FREE',...LB.rows.map(r=>r.size).filter(Boolean)])];
-  $('#s3').innerHTML=keys.map(k=>{const l=LB.rows.filter(r=>(r.batch||'')===k).sort(byOrder);
-    return `<section class="sec" data-batch="${k}"><div class="div"><span>${k?k+'착':'코디 미지정'}</span><em>${l.length}장</em></div><div class="lrow">${l.map(cardL).join('')||'<p class="lempty">카드를 여기로 끌어다 놓으세요</p>'}</div></section>`}).join('')
+  $('#s3').innerHTML=keys.map(k=>{const l=LB.rows.filter(r=>lbKey(r)===k).sort(byOrder);
+    return `<section class="sec" data-batch="${k}"><div class="div"><span>${k==='u1'?'코디 미지정 1':k==='u2'?'코디 미지정 2':k+'착'}</span><em>${l.length}장</em></div><div class="lrow">${l.map(cardL).join('')||'<p class="lempty">카드를 여기로 끌어다 놓으세요</p>'}</div></section>`}).join('')
    +`<datalist id="dl-size">${sizes.map(x=>`<option value="${esc(x)}">`).join('')}</datalist>`;
-  kpiL()}
+  $('#lbcnt').textContent=mx+'착';kpiL()}
 function importS(){const have=new Set(LB.rows.map(r=>r.srcId)),skip=new Set(LB.meta.skip||[]);let n=0;
   for(const s of S.rows){if(have.has(s.id)||skip.has(s.id))continue;const im=imgsOf(s);if(!s.name&&!im.length)continue;
-    const r={id:'l-'+s.id,kind:'lb',srcId:s.id,name:s.name||'',color:s.color||'',size:'',cat:LMAP[s.cat]||'',batch:'',star:false,images:im.slice(),order:Date.now()+n,created:Date.now()};
+    const r={id:'l-'+s.id,kind:'lb',srcId:s.id,name:s.name||'',color:s.color||'',size:'',cat:LMAP[s.cat]||'',batch:'',star:false,lane:(n%2)+1,images:im.slice(),order:Date.now()+n,created:Date.now()};
     LB.rows.push(r);save(r);n++}
   if(n)renderL();return n}
 function initL(){
   const bd=$('#s3'),rowL=el=>LB.rows.find(r=>r.id===el.closest('[data-id]')?.dataset.id);
   $('#add3').onclick=()=>{const r={id:'l'+Date.now()+Math.random().toString(36).slice(2,5),kind:'lb',name:'',color:'',size:'',cat:'',batch:'',star:false,images:[],order:Date.now(),created:Date.now()};LB.rows.push(r);save(r);renderL()};
   $('#lbimp').onclick=()=>{const n=importS();setSaved(n?`신규 시즌 아이템 ${n}장을 가져왔어요`:'새로 가져올 제품이 없어요')};
-  $('#lbmore').onclick=()=>{LB.meta.max=Math.max(25,LB.meta.max||25)+5;save(LB.meta);renderL()};
+  $('#lbplus').onclick=()=>{LB.meta.max=Math.max(1,LB.meta.max||25)+1;save(LB.meta);renderL()};
+  $('#lbminus').onclick=()=>{const used=Math.max(0,...LB.rows.map(r=>Math.ceil(parseFloat(r.batch)||0))),cur=Math.max(1,LB.meta.max||25,used);if(cur<=1){setSaved('1착 아래로는 줄일 수 없어요');return}if(cur-1<used){setSaved(used+'착에 카드가 있어서 줄일 수 없어요');return}LB.meta.max=cur-1;save(LB.meta);renderL()};
   bd.addEventListener('input',e=>{const k=e.target.dataset.k,r=rowL(e.target);if(!k||!r||k==='batch')return;r[k]=e.target.value;save(r);if(k==='cat')kpiL()});
   bd.addEventListener('change',e=>{const t=e.target,r=rowL(t);if(!r)return;if(t.type==='file'){setImg(r,t.files);t.value='';return}
-    if(t.dataset.k==='batch'){r.batch=t.value;r.order=Date.now();save(r);renderL()}});
+    if(t.dataset.k==='batch'){r.batch=t.value;if(!r.batch){const n1=LB.rows.filter(x=>x!==r&&!x.batch&&lbKey(x)==='u1').length,n2=LB.rows.filter(x=>x!==r&&!x.batch&&lbKey(x)==='u2').length;r.lane=n1<=n2?1:2}r.order=Date.now();save(r);renderL()}});
   bd.addEventListener('click',e=>{const r=rowL(e.target);if(!r)return;
+    if(e.target.closest('[data-excl]')){r.excl=!r.excl;save(r);renderL();return}
     if(e.target.closest('[data-star]')){r.star=!r.star;save(r);renderL();return}
     if(e.target.closest('[data-dup]')){const c={...r,id:'l'+Date.now()+Math.random().toString(36).slice(2,5),images:(r.images||[]).slice(),order:Date.now(),created:Date.now()};LB.rows.push(c);save(c);renderL();return}
     if(e.target.classList.contains('zm')){openLB(imgsOf(r),Number(e.target.dataset.i));return}
     if(e.target.classList.contains('rm')){const L2=imgsOf(r).slice();L2.splice(Number(e.target.dataset.i),1);r.images=L2;r.image='';save(r);renderL();return}
     if(e.target.classList.contains('del')){const b=e.target;if(b.classList.contains('arm')){if(r.srcId){(LB.meta.skip=LB.meta.skip||[]).push(r.srcId);save(LB.meta)}LB.rows=LB.rows.filter(x=>x!==r);remove(r.id);renderL()}else{b.classList.add('arm');b.textContent='삭제 확인';setTimeout(()=>{b.classList.remove('arm');b.textContent='삭제'},3000)}return}
     const d=e.target.closest('.drop');if(d){d.focus();if(matchMedia('(pointer:coarse)').matches)d.closest('.card').querySelector('.file').click()}});
-  bd.addEventListener('dblclick',e=>{if(e.target.closest('.rm,.zm,.stbtn'))return;const d=e.target.closest('.drop');if(d)d.closest('.card').querySelector('.file').click()});
+  bd.addEventListener('dblclick',e=>{if(e.target.closest('.rm,.zm,.stbtn,.cnav'))return;const d=e.target.closest('.drop');if(d)d.closest('.card').querySelector('.file').click()});
   let dragR=null;
   const clr=()=>bd.querySelectorAll('.mk-before,.mk-after,.mk-end').forEach(n=>n.classList.remove('mk-before','mk-after','mk-end'));
   const aft=(c,e)=>{const r=c.getBoundingClientRect();return e.clientX>r.left+r.width/2};
@@ -468,11 +485,30 @@ function initL(){
   bd.addEventListener('drop',e=>{
     if(dragR){e.preventDefault();const s=e.target.closest('.sec'),it=LB.rows.find(x=>x.id===dragR),c=e.target.closest('.card');clr();if(!s||!it)return;
       if(c&&c.dataset.id===dragR){dragR=null;renderL();return}
-      const b=s.dataset.batch,list=LB.rows.filter(x=>(x.batch||'')===b&&x!==it).sort(byOrder);
+      const b=s.dataset.batch,list=LB.rows.filter(x=>lbKey(x)===b&&x!==it).sort(byOrder);
       let idx=list.length;if(c)idx=list.findIndex(x=>x.id===c.dataset.id)+(aft(c,e)?1:0);
-      it.batch=b;list.splice(idx,0,it);list.forEach((x,i)=>{x.order=i;save(x)});dragR=null;renderL();return}
+      it.batch=b[0]==='u'?'':b;it.lane=b==='u2'?2:1;list.splice(idx,0,it);list.forEach((x,i)=>{x.order=i;save(x)});dragR=null;renderL();return}
     const d=e.target.closest('.drop');if(!d)return;e.preventDefault();d.classList.remove('over');setImg(rowL(d),e.dataTransfer.files)});
   renderL()}
+const lbKey=x=>x.batch?x.batch:(x.lane===2?'u2':'u1');
+const CI=new Map();
+const photoHTML=im=>im.length?`<div class="car">${im.map((x,i)=>`<div class="slide"><img src="${x}" alt="제품 사진 ${i+1}"><button class="zm" type="button" data-i="${i}" aria-label="확대">⤢</button><button class="rm" type="button" data-i="${i}" aria-label="사진 삭제">×</button></div>`).join('')}</div>${im.length>1?'<button class="cnav cp" type="button" data-d="-1" aria-label="이전 사진">‹</button><button class="cnav cn" type="button" data-d="1" aria-label="다음 사진">›</button>':''}<div class="dots">${im.map((_,i)=>`<i${i?'':' class="on"'}></i>`).join('')}</div>`:'';
+function restoreCars(){document.querySelectorAll('.car').forEach(c=>{const id=c.closest('.card')?.dataset.id,w=c.clientWidth,n=c.children.length;const i=Math.max(0,Math.min(CI.get(id)||0,n-1));if(w>0&&i>0)c.scrollLeft=i*w;c.parentElement.querySelectorAll('.dots i').forEach((d,k)=>d.classList.toggle('on',k===i))})}
+document.addEventListener('scroll',e=>{const t=e.target;if(!t||!t.classList||!t.classList.contains('car'))return;const w=t.clientWidth;if(!w)return;const i=Math.round(t.scrollLeft/w),id=t.closest('.card')?.dataset.id;if(id)CI.set(id,i);t.parentElement.querySelectorAll('.dots i').forEach((d,k)=>d.classList.toggle('on',k===i))},true);
+document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('.cnav');if(!b)return;e.stopPropagation();const c=b.closest('.drop').querySelector('.car');if(c)c.scrollBy({left:Number(b.dataset.d)*c.clientWidth,behavior:'smooth'})},true);
+function keepScroll(fn,box){const rs={};box.querySelectorAll('.sec').forEach(x=>{const r=x.querySelector('.lrow,.hrow');if(r)rs[x.dataset.batch]=r.scrollLeft});const y=scrollY,x0=scrollX;fn();box.querySelectorAll('.sec').forEach(x=>{const r=x.querySelector('.lrow,.hrow');if(r&&rs[x.dataset.batch]!=null)r.scrollLeft=rs[x.dataset.batch]});scrollTo(x0,y)}
+function render(){keepScroll(render0,$('#grid'))}
+function renderS(){keepScroll(renderS0,$('#s27'))}
+function renderL(){keepScroll(renderL0,$('#s3'))}
+const AS={el:null,dx:0,dy:0,raf:0};
+function asTick(){AS.raf=0;if(AS.el&&AS.dx)AS.el.scrollLeft+=AS.dx;if(AS.dy)scrollBy(0,AS.dy);if(AS.dx||AS.dy)AS.raf=requestAnimationFrame(asTick)}
+function asUpdate(e){const el=document.elementFromPoint&&document.elementFromPoint(e.clientX,e.clientY),row=el&&el.closest?el.closest('.lrow,.hrow'):null;AS.el=row;AS.dx=0;AS.dy=0;
+  if(row){const r=row.getBoundingClientRect(),z=80;if(e.clientX<r.left+z)AS.dx=-Math.ceil((r.left+z-e.clientX)/z*26);else if(e.clientX>r.right-z)AS.dx=Math.ceil((e.clientX-(r.right-z))/z*26)}
+  const h=innerHeight,zy=70;if(e.clientY<zy)AS.dy=-Math.ceil((zy-e.clientY)/zy*22);else if(e.clientY>h-zy)AS.dy=Math.ceil((e.clientY-(h-zy))/zy*22);
+  if((AS.dx||AS.dy)&&!AS.raf)AS.raf=requestAnimationFrame(asTick)}
+function asStop(){AS.dx=AS.dy=0;AS.el=null}
+document.addEventListener('dragover',e=>{if(document.querySelector('.card.dragging'))asUpdate(e)});
+document.addEventListener('dragend',asStop);document.addEventListener('drop',asStop);
 let hov=null;
 document.addEventListener('mouseover',e=>{hov=e.target.closest('.drop,.th')||hov});
 document.addEventListener('mouseout',e=>{if(hov&&!hov.contains(e.relatedTarget)&&e.target.closest('.drop,.th')===hov)hov=null});
@@ -485,14 +521,14 @@ document.addEventListener('paste',e=>{
   else{const it=items.find(x=>x.id===el.dataset.id);if(it)addImages(it,fs)}});
 const stOf=r=>r.stage||(r.done?'done':'');
 const selCls=(k,v)=>k==='imp'?({'상':'imp-hi','중':'imp-mid','하':'imp-lo'}[v]||''):k==='nuki'&&v==='완료'?'nuki-done':'';
-function renderS(){
+function renderS0(){
   const R=S.rows.slice().sort((a,b)=>(a.batch===b.batch?0:a.batch===''?-1:b.batch===''?1:a.batch-b.batch)||a.order-b.order);
   const keys=[...new Set(R.map(r=>r.batch))];
   const F=(r,k)=>{const c=COLS.find(x=>x[0]===k);return `<label>${c[1]}${cell(r,c)}</label>`};
   const card2=r=>`<article class="card s-${stOf(r)||'none'}${r.gb?' gb':''}" data-id="${r.id}">
 <div class="top"><div class="lft"><span class="grip" draggable="true" title="끌어서 순서 변경">⠿ 이동</span><button type="button" class="gbtn${r.gb?' on':''}" data-gb>공동구매</button></div><button class="del" type="button">삭제</button></div>
 <div class="stg">${[['sample','샘플진행중'],['main','메인생산진행중'],['done','입고완료']].map(([v,l])=>`<button type="button" data-stage="${v}" class="${stOf(r)===v?'on':''}">${l}</button>`).join('')}</div>
-<div class="drop" tabindex="0" role="button" aria-label="사진 추가">${imgsOf(r).length?`<div class="imgs">${imgsOf(r).map((x,i)=>`<div class="im${i?'':' main'}"><img src="${x}" alt="제품 사진 ${i+1}"><button class="zm" type="button" data-i="${i}" aria-label="확대">⤢</button><button class="rm" type="button" data-i="${i}" aria-label="사진 삭제">×</button></div>`).join('')}</div>`:''}${imgsOf(r).length<MAXIMG?`<p class="hint">${imgsOf(r).length?'사진 추가 (클릭 후 Ctrl+V)':'클릭 후 Ctrl+V로 붙여넣기, 더블클릭하면 파일 선택, 끌어다 놓기도 돼요'}</p>`:''}</div>
+<div class="drop" tabindex="0" role="button" aria-label="사진 추가">${photoHTML(imgsOf(r))}${imgsOf(r).length<MAXIMG?`<p class="hint">${imgsOf(r).length?'사진 추가 (클릭 후 Ctrl+V)':'클릭 후 Ctrl+V로 붙여넣기, 더블클릭하면 파일 선택, 끌어다 놓기도 돼요'}</p>`:''}</div>
 <input class="file" type="file" accept="image/*" multiple hidden>
 ${F(r,'name')}
 <div class="row">${F(r,'batch')}${F(r,'imp')}</div>
@@ -503,7 +539,7 @@ ${F(r,'nuki')}
 ${F(r,'note')}
 </article>`;
   cardS=card2;
-  $('#s27').innerHTML=(R.length?keys.map(k=>{const l=R.filter(r=>r.batch===k);return `<section class="sec" data-batch="${k}"><div class="div"><span>${k?k+'차':'차수 미지정'}</span><em>${l.length}개</em></div><div class="grid">${l.map(card2).join('')}</div></section>`}).join(''):`<div class="empty"><p>아직 아이템이 없어요. 아이템 추가를 눌러 시작하세요.</p></div>`)+`<datalist id="dl-maker">${[...new Set(MAKERS.concat(S.rows.map(r=>r.maker).filter(Boolean)))].map(x=>`<option value="${esc(x)}">`).join('')}</datalist>`;
+  $('#s27').innerHTML=(R.length?keys.map(k=>{const l=R.filter(r=>r.batch===k);return `<section class="sec" data-batch="${k}"><div class="div"><span>${k?k+'차':'차수 미지정'}</span><em>${l.length}개</em></div><div class="grid hrow">${l.map(card2).join('')}</div></section>`}).join(''):`<div class="empty"><p>아직 아이템이 없어요. 아이템 추가를 눌러 시작하세요.</p></div>`)+`<datalist id="dl-maker">${[...new Set(MAKERS.concat(S.rows.map(r=>r.maker).filter(Boolean)))].map(x=>`<option value="${esc(x)}">`).join('')}</datalist>`;
   kpi();fitAll();updDL()}
 function initS(){
   const p=$('#ppl'),bd=$('#s27');p.value=S.meta.people.join(', ');
@@ -520,10 +556,10 @@ function initS(){
     const d=e.target.closest('.drop');if(d){d.focus();if(matchMedia('(pointer:coarse)').matches)d.closest('.card').querySelector('.file').click()}});
   bd.addEventListener('change',e=>{const t=e.target;if(t.tagName==='SELECT'&&t.dataset.k)t.className=selCls(t.dataset.k,t.value)});
   bd.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing&&e.target.tagName==='TEXTAREA'&&e.target.dataset.k){e.preventDefault();e.target.blur()}});
-  bd.addEventListener('dblclick',e=>{if(e.target.closest('.rm,.zm'))return;const d=e.target.closest('.drop');if(d)d.closest('.card').querySelector('.file').click()});
+  bd.addEventListener('dblclick',e=>{if(e.target.closest('.rm,.zm,.cnav'))return;const d=e.target.closest('.drop');if(d)d.closest('.card').querySelector('.file').click()});
   let dragR=null;
   const clr=()=>bd.querySelectorAll('.mk-before,.mk-after,.mk-end').forEach(n=>n.classList.remove('mk-before','mk-after','mk-end'));
-  const aft=(c,e)=>{const r=c.getBoundingClientRect();return c.parentElement.classList.contains('lrow')||c.parentElement.clientWidth>r.width*1.5?e.clientX>r.left+r.width/2:e.clientY>r.top+r.height/2};
+  const aft=(c,e)=>{const r=c.getBoundingClientRect();return c.parentElement.classList.contains('lrow')||c.parentElement.classList.contains('hrow')||c.parentElement.clientWidth>r.width*1.5?e.clientX>r.left+r.width/2:e.clientY>r.top+r.height/2};
   bd.addEventListener('dragstart',e=>{const g=e.target.closest&&e.target.closest('.grip');if(!g)return;const c=g.closest('.card');dragR=c.dataset.id;e.dataTransfer.effectAllowed='move';e.dataTransfer.setData('text/plain',dragR);e.dataTransfer.setDragImage(c,24,24);setTimeout(()=>c.classList.add('dragging'),0)});
   bd.addEventListener('dragend',()=>{dragR=null;clr();bd.querySelectorAll('.dragging').forEach(c=>c.classList.remove('dragging'))});
   ['dragenter','dragover'].forEach(t=>bd.addEventListener(t,e=>{
